@@ -11,7 +11,7 @@ from skillpulse.db.identity import MembershipRole
 
 
 class UserAlreadyExistsError(Exception):
-    """Raised when an invited email or Cognito subject already belongs to a user."""
+    """Raised when an invited email or Firebase user ID already belongs to a user."""
 
 
 class CohortNotFoundError(Exception):

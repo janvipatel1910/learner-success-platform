@@ -1,18 +1,9 @@
-name: Deploy
+name: Deploy (AWS, retired)
 
+# Retired in December 2026: the AWS account ended with the Free plan, and
+# SkillPulse now runs on Render (API), Neon (PostgreSQL) and Firebase (sign-in
+# and website). Kept for the record and runs only when started by hand.
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "frontend/**"
-      - "backend/skillpulse/**"
-      - "backend/migrations/**"
-      - "backend/Dockerfile"
-      - "deploy/**"
-      - "alembic.ini"
-      - "pyproject.toml"
-      - ".github/workflows/deploy.yml"
   workflow_dispatch:
 
 permissions:

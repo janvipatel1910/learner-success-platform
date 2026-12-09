@@ -40,4 +40,6 @@ class InvitationResponse(BaseModel):
     full_name: str
     role: MembershipRole
     cohort_id: UUID | None = None
+    # One-time link for the invited person to choose their password.
+    setup_link: str
     status: Literal["invited"] = "invited"
