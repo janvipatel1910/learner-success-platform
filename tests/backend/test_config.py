@@ -45,51 +45,42 @@ def test_settings_load_database_values_from_environment(
 def test_invalid_database_port_is_rejected() -> None:
     with pytest.raises(ValidationError):
         Settings(postgres_port=70000)
-def test_cognito_urls_are_derived_from_validated_settings() -> None:
-    settings = Settings(
-        _env_file=None,
-        cognito_region="eu-west-2",
-        cognito_user_pool_id="eu-west-2_example",
-        cognito_app_client_id="example-client-id",
-    )
+def test_firebase_issuer_is_derived_from_validated_settings() -> None:
+    settings = Settings(_env_file=None, firebase_project_id=" skillpulse-example ")
 
-    assert settings.validated_cognito_configuration() == (
-        "eu-west-2",
-        "eu-west-2_example",
-        "example-client-id",
-    )
-    assert settings.cognito_issuer == (
-        "https://cognito-idp.eu-west-2.amazonaws.com/eu-west-2_example"
-    )
-    assert settings.cognito_jwks_url == (
-        "https://cognito-idp.eu-west-2.amazonaws.com/"
-        "eu-west-2_example/.well-known/jwks.json"
+    assert settings.validated_firebase_project_id() == "skillpulse-example"
+    assert settings.firebase_issuer == (
+        "https://securetoken.google.com/skillpulse-example"
     )
 
 
-def test_incomplete_cognito_configuration_fails_closed() -> None:
+def test_incomplete_firebase_configuration_fails_closed() -> None:
     settings = Settings(_env_file=None)
 
     with pytest.raises(
         ValueError,
-        match="Cognito authentication settings are incomplete",
+        match="Firebase authentication settings are incomplete",
     ):
-        settings.validated_cognito_configuration()
+        settings.validated_firebase_project_id()
 
 
 def test_invalid_jwt_clock_skew_is_rejected() -> None:
     with pytest.raises(ValidationError):
         Settings(_env_file=None, jwt_clock_skew_seconds=301)
-def test_empty_cognito_configuration_is_rejected() -> None:
-    settings = Settings(
-        cognito_region="",
-        cognito_user_pool_id="",
-        cognito_app_client_id="",
-        _env_file=None,
-    )
+def test_empty_firebase_configuration_is_rejected() -> None:
+    settings = Settings(firebase_project_id="   ", _env_file=None)
 
     with pytest.raises(
         ValueError,
-        match="Cognito authentication settings are incomplete.",
+        match="Firebase authentication settings are incomplete.",
     ):
-        settings.validated_cognito_configuration()
+        settings.validated_firebase_project_id()
+
+
+def test_service_account_secret_is_not_shown_in_settings() -> None:
+    settings = Settings(
+        _env_file=None,
+        firebase_service_account_json='{"private_key": "secret-value"}',
+    )
+
+    assert "secret-value" not in repr(settings)

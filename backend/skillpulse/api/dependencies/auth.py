@@ -23,8 +23,8 @@ from skillpulse.db.invitations import activate_invited_user
 
 bearer_scheme = HTTPBearer(
     auto_error=False,
-    scheme_name="CognitoAccessToken",
-    description="Amazon Cognito access token",
+    scheme_name="FirebaseIdToken",
+    description="Firebase Authentication ID token",
 )
 
 BearerCredentials = Annotated[
@@ -53,7 +53,7 @@ def _unauthorized_exception() -> HTTPException:
 def get_current_user(
     credentials: BearerCredentials,
 ) -> AuthenticatedUser:
-    """Authenticate a Cognito subject and resolve its active SkillPulse user."""
+    """Authenticate a Firebase user ID and resolve its active SkillPulse user."""
 
     if credentials is None:
         raise _unauthorized_exception()

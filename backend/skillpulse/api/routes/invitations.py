@@ -10,11 +10,11 @@ from skillpulse.api.dependencies.auth import (
     OrganizationAccess,
     require_organization_roles,
 )
-from skillpulse.core.cognito_admin import (
-    CognitoAdminError,
-    CognitoUserExistsError,
-    delete_cognito_user,
-    invite_cognito_user,
+from skillpulse.core.identity_admin import (
+    IdentityAdminError,
+    IdentityUserExistsError,
+    delete_identity_user,
+    invite_identity_user,
 )
 from skillpulse.db.identity import MembershipRole
 from skillpulse.db.invitations import (
@@ -43,13 +43,13 @@ _UNAVAILABLE = "The invitation service is unavailable."
 _COHORT_NOT_FOUND = "Cohort was not found."
 
 
-def _undo_cognito_user(email: str) -> None:
-    """Remove a Cognito user whose invitation could not be saved."""
+def _undo_identity_user(subject: str) -> None:
+    """Remove a Firebase user whose invitation could not be saved."""
 
     try:
-        delete_cognito_user(email)
-    except CognitoAdminError:
-        logger.error("Could not remove Cognito user after a failed invitation.")
+        delete_identity_user(subject)
+    except IdentityAdminError:
+        logger.error("Could not remove Firebase user after a failed invitation.")
 
 
 @router.post(
@@ -62,17 +62,17 @@ def create_organization_invitation(
     payload: InvitationCreate,
     access: AdminAccess,
 ) -> InvitationResponse:
-    """Create a Cognito account, email a temporary password and save the invite."""
+    """Create a Firebase account, save the invite and return a set-up link."""
 
     try:
-        auth_subject = invite_cognito_user(
+        identity = invite_identity_user(
             email=payload.email,
             full_name=payload.full_name,
         )
-    except CognitoUserExistsError as exc:
+    except IdentityUserExistsError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, _ALREADY_EXISTS) from exc
-    except (CognitoAdminError, ValueError) as exc:
-        logger.warning("Cognito invitation failed: %s", exc.__class__.__name__)
+    except (IdentityAdminError, ValueError) as exc:
+        logger.warning("Firebase invitation failed: %s", exc.__class__.__name__)
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, _UNAVAILABLE) from exc
 
     try:
@@ -81,17 +81,17 @@ def create_organization_invitation(
             email=payload.email,
             full_name=payload.full_name,
             role=payload.role,
-            auth_subject=auth_subject,
+            auth_subject=identity.subject,
             cohort_id=payload.cohort_id,
         )
     except CohortNotFoundError as exc:
-        _undo_cognito_user(payload.email)
+        _undo_identity_user(identity.subject)
         raise HTTPException(status.HTTP_404_NOT_FOUND, _COHORT_NOT_FOUND) from exc
     except UserAlreadyExistsError as exc:
-        _undo_cognito_user(payload.email)
+        _undo_identity_user(identity.subject)
         raise HTTPException(status.HTTP_409_CONFLICT, _ALREADY_EXISTS) from exc
     except SQLAlchemyError as exc:
-        _undo_cognito_user(payload.email)
+        _undo_identity_user(identity.subject)
         logger.warning("Invitation save failed: %s", exc.__class__.__name__)
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, _UNAVAILABLE) from exc
 
@@ -103,4 +103,5 @@ def create_organization_invitation(
         role=payload.role,
         # Admins are not placed in a cohort, so report no cohort for them.
         cohort_id=None if payload.role is MembershipRole.ADMIN else payload.cohort_id,
+        setup_link=identity.setup_link,
     )

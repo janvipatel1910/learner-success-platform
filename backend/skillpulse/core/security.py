@@ -1,4 +1,4 @@
-"""Amazon Cognito access-token verification."""
+"""Firebase Authentication ID-token verification."""
 
 from functools import lru_cache
 from typing import Any
@@ -9,33 +9,45 @@ from jwt.exceptions import InvalidTokenError, PyJWKClientError
 
 from skillpulse.core.config import Settings, get_settings
 
+# Google's public signing keys for Firebase ID tokens, in JWK format.
+FIREBASE_JWKS_URL = (
+    "https://www.googleapis.com/service_accounts/v1/jwk/"
+    "securetoken@system.gserviceaccount.com"
+)
+
 
 class AuthenticationConfigurationError(RuntimeError):
     """Raised when trusted authentication settings are unavailable."""
 
 
 class TokenVerificationError(ValueError):
-    """Raised when an access token cannot be trusted."""
+    """Raised when an ID token cannot be trusted."""
 
 
-class CognitoAccessTokenVerifier:
-    """Verify Cognito access-token signatures and required claims."""
+class FirebaseIdTokenVerifier:
+    """Verify Firebase ID-token signatures and required claims.
+
+    Follows Firebase's rules for verifying ID tokens with a third-party JWT
+    library: RS256 signature from Google's keys, issuer and audience set to
+    the project, not expired, issued and authenticated in the past, and a
+    non-empty subject (the Firebase user ID).
+    """
 
     def __init__(self, settings: Settings) -> None:
         try:
-            _, _, app_client_id = settings.validated_cognito_configuration()
+            project_id = settings.validated_firebase_project_id()
         except ValueError as exc:
             raise AuthenticationConfigurationError(
                 "Authentication is not configured."
             ) from exc
 
-        self._app_client_id = app_client_id
-        self._issuer = settings.cognito_issuer
+        self._project_id = project_id
+        self._issuer = settings.firebase_issuer
         self._clock_skew_seconds = settings.jwt_clock_skew_seconds
-        self._jwks_client = PyJWKClient(settings.cognito_jwks_url)
+        self._jwks_client = PyJWKClient(FIREBASE_JWKS_URL)
 
     def verify(self, token: str) -> dict[str, Any]:
-        """Verify a signed Cognito access token and return trusted claims."""
+        """Verify a signed Firebase ID token and return trusted claims."""
 
         try:
             signing_key = self._jwks_client.get_signing_key_from_jwt(token)
@@ -43,38 +55,31 @@ class CognitoAccessTokenVerifier:
                 token,
                 signing_key.key,
                 algorithms=["RS256"],
+                audience=self._project_id,
                 issuer=self._issuer,
                 leeway=self._clock_skew_seconds,
                 options={
-                    "require": [
-                        "client_id",
-                        "exp",
-                        "iat",
-                        "iss",
-                        "sub",
-                        "token_use",
-                    ],
-                    "verify_aud": False,
+                    "require": ["aud", "auth_time", "exp", "iat", "iss", "sub"],
                 },
             )
         except (InvalidTokenError, PyJWKClientError) as exc:
             raise TokenVerificationError("Invalid access token.") from exc
 
-        if claims.get("token_use") != "access":
-            raise TokenVerificationError("Invalid access token.")
-
-        if claims.get("client_id") != self._app_client_id:
-            raise TokenVerificationError("Invalid access token.")
-
         subject = claims.get("sub")
-        if not isinstance(subject, str) or not subject:
+        if not isinstance(subject, str) or not subject or len(subject) > 128:
+            raise TokenVerificationError("Invalid access token.")
+
+        auth_time = claims.get("auth_time")
+        if not isinstance(auth_time, int | float) or auth_time > claims["iat"] + (
+            self._clock_skew_seconds
+        ):
             raise TokenVerificationError("Invalid access token.")
 
         return claims
 
 
 @lru_cache(maxsize=1)
-def get_token_verifier() -> CognitoAccessTokenVerifier:
-    """Return the shared verifier and its cached Cognito key client."""
+def get_token_verifier() -> FirebaseIdTokenVerifier:
+    """Return the shared verifier and its cached Google key client."""
 
-    return CognitoAccessTokenVerifier(get_settings())
+    return FirebaseIdTokenVerifier(get_settings())

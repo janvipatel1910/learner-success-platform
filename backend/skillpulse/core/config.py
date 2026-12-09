@@ -11,9 +11,9 @@ class Settings(BaseSettings):
     app_version: str = "0.1.0"
     environment: Literal["local", "test", "staging", "production"] = "local"
     api_prefix: str = "/api/v1"
-    cognito_region: str | None = None
-    cognito_user_pool_id: str | None = None
-    cognito_app_client_id: str | None = None
+    firebase_project_id: str | None = None
+    # Service account key (JSON text) used only to create invited users.
+    firebase_service_account_json: SecretStr | None = None
     jwt_clock_skew_seconds: int = Field(default=30, ge=0, le=300)
     postgres_db: str = "skillpulse"
     postgres_user: str = "skillpulse"
@@ -31,35 +31,19 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
-    def validated_cognito_configuration(self) -> tuple[str, str, str]:
-        """Return required Cognito settings or fail closed."""
+    def validated_firebase_project_id(self) -> str:
+        """Return the Firebase project ID or fail closed."""
 
-        if (
-            not self.cognito_region
-            or not self.cognito_user_pool_id
-            or not self.cognito_app_client_id
-        ):
-            raise ValueError("Cognito authentication settings are incomplete.")
+        if not self.firebase_project_id or not self.firebase_project_id.strip():
+            raise ValueError("Firebase authentication settings are incomplete.")
 
-        return (
-            self.cognito_region,
-            self.cognito_user_pool_id,
-            self.cognito_app_client_id,
-        )
+        return self.firebase_project_id.strip()
 
     @property
-    def cognito_issuer(self) -> str:
-        """Return the trusted Cognito user-pool issuer."""
+    def firebase_issuer(self) -> str:
+        """Return the trusted Firebase ID-token issuer for this project."""
 
-        region, user_pool_id, _ = self.validated_cognito_configuration()
-        return f"https://cognito-idp.{region}.amazonaws.com/{user_pool_id}"
-
-    @property
-    def cognito_jwks_url(self) -> str:
-        """Return the Cognito JSON Web Key Set endpoint."""
-
-        return f"{self.cognito_issuer}/.well-known/jwks.json"
-
+        return f"https://securetoken.google.com/{self.validated_firebase_project_id()}"
 
     @property
     def database_url(self) -> URL:

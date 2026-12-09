@@ -257,19 +257,19 @@ def test_current_user_hides_database_failure(
     assert response.json() == {
         "detail": "Identity service is unavailable."
     }
-def test_openapi_documents_cognito_bearer_security(
+def test_openapi_documents_firebase_bearer_security(
     client: TestClient,
 ) -> None:
     schema = client.get("/openapi.json").json()
 
     route_security = schema["paths"]["/api/v1/auth/me"]["get"]["security"]
     security_scheme = schema["components"]["securitySchemes"][
-        "CognitoAccessToken"
+        "FirebaseIdToken"
     ]
 
-    assert route_security == [{"CognitoAccessToken": []}]
+    assert route_security == [{"FirebaseIdToken": []}]
     assert security_scheme == {
         "type": "http",
-        "description": "Amazon Cognito access token",
+        "description": "Firebase Authentication ID token",
         "scheme": "bearer",
     }

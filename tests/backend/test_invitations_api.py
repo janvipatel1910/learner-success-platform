@@ -7,7 +7,11 @@ from sqlalchemy.exc import OperationalError
 
 from skillpulse.api.dependencies.auth import get_current_user
 from skillpulse.api.routes import invitations as invitation_routes
-from skillpulse.core.cognito_admin import CognitoAdminError, CognitoUserExistsError
+from skillpulse.core.identity_admin import (
+    IdentityAdminError,
+    IdentityUserExistsError,
+    InvitedIdentity,
+)
 from skillpulse.db.identity import (
     AuthenticatedUser,
     MembershipRole,
@@ -25,6 +29,8 @@ NEW_MEMBERSHIP_ID = UUID("30000000-0000-0000-0000-000000000099")
 COHORT_ID = UUID("42000000-0000-0000-0000-000000000001")
 INVITATIONS_PATH = "/api/v1/admin/invitations"
 HEADERS = {"X-Organization-ID": str(ORGANIZATION_ID)}
+NEW_SUBJECT = "new-firebase-uid"
+SETUP_LINK = "https://skillpulse-example.firebaseapp.com/__/auth/action?mode=resetPassword"
 
 
 def build_user(role: MembershipRole) -> AuthenticatedUser:
@@ -59,20 +65,20 @@ def valid_payload() -> dict[str, str]:
 
 
 class FakeServices:
-    """Records calls to Cognito and the database instead of using real services."""
+    """Records calls to Firebase and the database instead of using real services."""
 
     def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
         self.invited: list[str] = []
         self.deleted: list[str] = []
         self.saved: list[dict[str, object]] = []
-        self.cognito_error: Exception | None = None
+        self.identity_error: Exception | None = None
         self.database_error: Exception | None = None
 
-        def invite(*, email: str, full_name: str) -> str:
-            if self.cognito_error is not None:
-                raise self.cognito_error
+        def invite(*, email: str, full_name: str) -> InvitedIdentity:
+            if self.identity_error is not None:
+                raise self.identity_error
             self.invited.append(email)
-            return "new-cognito-subject"
+            return InvitedIdentity(subject=NEW_SUBJECT, setup_link=SETUP_LINK)
 
         def save(**kwargs: object) -> CreatedInvitation:
             if self.database_error is not None:
@@ -80,9 +86,9 @@ class FakeServices:
             self.saved.append(kwargs)
             return CreatedInvitation(user_id=NEW_USER_ID, membership_id=NEW_MEMBERSHIP_ID)
 
-        monkeypatch.setattr(invitation_routes, "invite_cognito_user", invite)
+        monkeypatch.setattr(invitation_routes, "invite_identity_user", invite)
         monkeypatch.setattr(invitation_routes, "create_invitation", save)
-        monkeypatch.setattr(invitation_routes, "delete_cognito_user", self.deleted.append)
+        monkeypatch.setattr(invitation_routes, "delete_identity_user", self.deleted.append)
 
 
 @pytest.fixture
@@ -103,11 +109,12 @@ def test_admin_can_invite_a_learner(services: FakeServices) -> None:
         "full_name": "New Learner",
         "role": "student",
         "cohort_id": None,
+        "setup_link": SETUP_LINK,
         "status": "invited",
     }
     assert services.invited == ["new.learner@example.com"]
     assert services.saved[0]["organization_id"] == ORGANIZATION_ID
-    assert services.saved[0]["auth_subject"] == "new-cognito-subject"
+    assert services.saved[0]["auth_subject"] == NEW_SUBJECT
     assert services.deleted == []
 
 
@@ -131,8 +138,8 @@ def test_invalid_email_is_rejected(services: FakeServices) -> None:
     assert services.invited == []
 
 
-def test_existing_cognito_user_returns_conflict(services: FakeServices) -> None:
-    services.cognito_error = CognitoUserExistsError("new.learner@example.com")
+def test_existing_firebase_user_returns_conflict(services: FakeServices) -> None:
+    services.identity_error = IdentityUserExistsError("new.learner@example.com")
     client = create_client(MembershipRole.ADMIN)
 
     response = client.post(INVITATIONS_PATH, json=valid_payload(), headers=HEADERS)
@@ -142,8 +149,8 @@ def test_existing_cognito_user_returns_conflict(services: FakeServices) -> None:
     assert services.deleted == []
 
 
-def test_cognito_failure_returns_service_unavailable(services: FakeServices) -> None:
-    services.cognito_error = CognitoAdminError("AccessDenied")
+def test_firebase_failure_returns_service_unavailable(services: FakeServices) -> None:
+    services.identity_error = IdentityAdminError("Permission denied")
     client = create_client(MembershipRole.ADMIN)
 
     response = client.post(INVITATIONS_PATH, json=valid_payload(), headers=HEADERS)
@@ -152,24 +159,24 @@ def test_cognito_failure_returns_service_unavailable(services: FakeServices) -> 
     assert services.saved == []
 
 
-def test_existing_database_user_undoes_cognito_user(services: FakeServices) -> None:
+def test_existing_database_user_undoes_firebase_user(services: FakeServices) -> None:
     services.database_error = UserAlreadyExistsError("new.learner@example.com")
     client = create_client(MembershipRole.ADMIN)
 
     response = client.post(INVITATIONS_PATH, json=valid_payload(), headers=HEADERS)
 
     assert response.status_code == 409
-    assert services.deleted == ["new.learner@example.com"]
+    assert services.deleted == [NEW_SUBJECT]
 
 
-def test_database_failure_undoes_cognito_user(services: FakeServices) -> None:
+def test_database_failure_undoes_firebase_user(services: FakeServices) -> None:
     services.database_error = OperationalError("INSERT", {}, Exception("down"))
     client = create_client(MembershipRole.ADMIN)
 
     response = client.post(INVITATIONS_PATH, json=valid_payload(), headers=HEADERS)
 
     assert response.status_code == 503
-    assert services.deleted == ["new.learner@example.com"]
+    assert services.deleted == [NEW_SUBJECT]
 
 
 def test_invite_places_learner_in_chosen_cohort(services: FakeServices) -> None:
@@ -193,7 +200,7 @@ def test_admin_invite_reports_no_cohort(services: FakeServices) -> None:
     assert response.json()["cohort_id"] is None
 
 
-def test_unknown_cohort_returns_not_found_and_undoes_cognito_user(
+def test_unknown_cohort_returns_not_found_and_undoes_firebase_user(
     services: FakeServices,
 ) -> None:
     services.database_error = CohortNotFoundError(str(COHORT_ID))
@@ -204,4 +211,4 @@ def test_unknown_cohort_returns_not_found_and_undoes_cognito_user(
 
     assert response.status_code == 404
     assert response.json() == {"detail": "Cohort was not found."}
-    assert services.deleted == ["new.learner@example.com"]
+    assert services.deleted == [NEW_SUBJECT]
