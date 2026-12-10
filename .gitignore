@@ -78,3 +78,6 @@ logs/
 *~
 # Python package metadata
 *.egg-info/
+
+# Firebase CLI deploy cache
+.firebase/
