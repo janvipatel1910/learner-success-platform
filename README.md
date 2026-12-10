@@ -7,7 +7,7 @@
 
 A data-driven learner-success platform for AWS and DevOps training cohorts.
 
-> **Current status:** Live demo on AWS, deployed with Terraform and GitHub Actions (synthetic data only)
+> **Current status:** Live demo on free hosting (Firebase, Render and Neon), synthetic data only. Previously deployed on AWS with Terraform (retired December 2026).
 
 > **Project owner and lead developer:** Janvi Patel
 
@@ -15,11 +15,53 @@ A data-driven learner-success platform for AWS and DevOps training cohorts.
 
 ## Live Demo
 
-**https://d2aji2q3nf26vx.cloudfront.net**
+**https://skillpulse-d79a7.web.app**
 
-The live environment contains **synthetic demonstration data only**. No real learner data is stored.
+- Sign-in is **invite-only**. An admin creates each account and sends a one-time set-up link, so there is no public sign-up. Please contact Janvi Patel for a reviewer login.
+- The API runs on a free plan that sleeps when idle, so **the first sign-in can take up to a minute**. After that it is fast.
+- API readiness check: https://skillpulse-api-2u74.onrender.com/ready
+- The live environment contains **synthetic demonstration data only**. No real learner data is stored.
 
-## AWS Deployment Architecture
+## Current Deployment (free hosting, no payment card)
+
+```mermaid
+flowchart LR
+    U["Browser"] -->|HTTPS| FH["Firebase Hosting<br/>static frontend"]
+    U -->|"Email + password sign-in"| FA["Firebase Authentication"]
+    U -->|"HTTPS + Bearer ID token"| R["Render free web service<br/>FastAPI in Docker"]
+    R -->|"verify RS256 ID token"| FA
+    R -->|"TLS (sslmode=require)"| N[("Neon serverless<br/>PostgreSQL")]
+    R -.->|"Admin SDK: create invited user<br/>+ one-time set-up link"| FA
+```
+
+| Area | How it is built |
+|---|---|
+| Frontend hosting | Firebase Hosting (Spark plan) serves `frontend/` with HTTPS, HSTS, `nosniff`, `X-Frame-Options` and referrer-policy headers set in `firebase.json`; deployed with the Firebase CLI |
+| API hosting | Render free web service builds `backend/Dockerfile` and runs FastAPI as a non-root container; health check on `/ready` |
+| Database | Neon free PostgreSQL over TLS; schema applied with Alembic migrations (0001 to 0007) and loaded with the synthetic seed scripts |
+| Authentication | Firebase Authentication (email and password). The API verifies Firebase ID tokens itself with PyJWT: RS256 signature against Google's public keys, issuer, audience, expiry and `auth_time` |
+| Authorisation | A verified Firebase `sub` maps to `users.auth_subject`; active organisation memberships in PostgreSQL decide the `student`, `tutor` or `admin` role |
+| Onboarding | Invite-only: an admin invites a person in the app, the API uses the Firebase Admin SDK to create the user with no password and returns a one-time set-up link for the admin to send |
+| Secrets | Database password and Firebase service-account key stored only as Render environment variables; never committed to Git. The Firebase web config in `frontend/auth.js` is public by design |
+| CORS | The API only accepts browser requests from the two Firebase Hosting origins |
+| CI | GitHub Actions runs Ruff, unit tests and PostgreSQL integration tests (including an Alembic upgrade/downgrade cycle) on every pull request |
+| Cost | £0 a month: all three services are on free plans with no payment card attached, so they pause rather than bill if a limit is reached |
+
+### Why the hosting changed
+
+The project first ran on AWS (details below). In December 2026 the AWS Free plan ended and the account was suspended, so the live site went offline. Rather than pay for a learning project, I moved it to free services: the frontend to Firebase Hosting, the API to Render, the database to Neon, and sign-in from Amazon Cognito to Firebase Authentication. The change came with updated tests (token verification, invitations and configuration) and was merged through pull requests with green CI.
+
+### Known limitations (current hosting)
+
+- The Render free service sleeps after 15 minutes without traffic, so the first request takes up to a minute.
+- Single API instance with no automatic failover; Neon's free plan keeps only a short restore window, so there are no long-term backups yet.
+- No uptime alarms yet (the AWS CloudWatch monitoring was retired with the AWS account).
+- The frontend is deployed by hand with the Firebase CLI; deploying it from GitHub Actions is a next step.
+- Real learner data will only be used after written approval from a pilot organisation, a privacy notice and a data retention policy are in place.
+
+## Previous AWS Deployment (retired December 2026)
+
+This is how SkillPulse ran on AWS until the account's free plan ended. The Terraform code is kept in `infrastructure/terraform/` as a record, and the AWS deploy workflow can now only be run by hand.
 
 ```mermaid
 flowchart LR
@@ -54,12 +96,11 @@ flowchart LR
 | Monitoring | CloudWatch alarms emailed through SNS: EC2 status check, CPU high, and an uptime check where a scheduled Lambda calls `/api/ready` (API and PostgreSQL) every 5 minutes; tested with a deliberate outage. See the [runbook](docs/RUNBOOK.md) |
 | Cost control | AWS Budgets alerts; free-tier eligible instance type |
 
-### Known limitations and next steps
+### Known limitations of the AWS version
 
 - Traffic between CloudFront and EC2 is HTTP inside AWS; the next step is a private subnet with CloudFront VPC origins.
 - Single instance: no automatic failover. A managed database (Amazon RDS) is planned before any real learner use.
 - The Cognito user pool was created in the console, not Terraform. Self-registration is disabled by hand so only admins can add people; importing the pool into Terraform is a next step.
-- Real learner data will only be used after written approval from a pilot organisation, a privacy notice and a data retention policy are in place.
 
 ## About the Project
 
@@ -138,7 +179,8 @@ Monitor cohort engagement, attendance, readiness, unresolved blockers, certifica
 | Database | PostgreSQL |
 | Data Analysis | PostgreSQL analytics views (Python and Pandas pipeline planned) |
 | Business Intelligence | Power BI, Excel (planned) |
-| Cloud | AWS: S3, CloudFront, EC2, Cognito, Systems Manager, IAM, Budgets |
+| Hosting (current) | Firebase Hosting, Firebase Authentication, Render (Docker), Neon PostgreSQL |
+| Cloud (previous) | AWS: S3, CloudFront, EC2, Cognito, Systems Manager, IAM, Budgets, CloudWatch, Lambda, SNS |
 | DevOps | Git, GitHub Actions, Docker, Terraform |
 | Testing | Pytest, Ruff |
 | AI | Retrieval from approved course sources with citations (planned) |
@@ -152,7 +194,7 @@ flowchart TD
     C --> D["PostgreSQL"]
     D --> E["Python and SQL Analytics"]
     E --> F["Power BI Dashboards"]
-    C --> G["AWS Services"]
+    C --> G["Firebase Authentication"]
 ```
 
 ## Current Implementation
@@ -174,7 +216,7 @@ flowchart TD
 | Reversible upgrade and downgrade cycle | Validated |
 | Deterministic synthetic learner data | Implemented |
 | Synthetic analytics-view coverage | Validated |
-| SC-005 Cognito-compatible access-token verification | Implemented |
+| SC-005 Bearer-token verification (Cognito, now Firebase ID tokens) | Implemented |
 | Database-backed organisation role authorization | Implemented |
 | Protected current-user API endpoint | Implemented |
 | Authentication and RBAC security tests | Validated |
@@ -200,9 +242,11 @@ flowchart TD
 | Blocker lifecycle, intervention and PostgreSQL tests | Validated |
 | Learner, tutor and certificate web pages (HTML/JavaScript) | Implemented |
 | Certificate eligibility and issuance API | Implemented |
-| AWS deployment with Terraform (S3, CloudFront, EC2, Cognito) | Live |
-| GitHub Actions continuous deployment through OIDC | Implemented |
-| Nightly PostgreSQL backups to S3 with restore check | Implemented |
+| Free hosting on Firebase, Render and Neon | Live |
+| Firebase Authentication with invite-only set-up links | Implemented |
+| AWS deployment with Terraform (S3, CloudFront, EC2, Cognito) | Retired (Dec 2026) |
+| GitHub Actions continuous deployment to AWS through OIDC | Retired (Dec 2026) |
+| Nightly PostgreSQL backups to S3 with restore check | Retired (Dec 2026) |
 | React learner portal | Planned |
 | Python analytics pipeline | Planned |
 | Power BI dashboard | Planned |
@@ -288,37 +332,34 @@ docker compose down
 ```
 
 
-### Configure Amazon Cognito Authentication
+### Configure Firebase Authentication
 
+SkillPulse validates Firebase Authentication ID tokens. Configure the trusted Firebase project in `.env`:
 
-SkillPulse validates signed Amazon Cognito access tokens. Configure the trusted user pool in `.env`:
 ```dotenv
-COGNITO_REGION=eu-west-2
-COGNITO_USER_POOL_ID=replace_with_user_pool_id
-COGNITO_APP_CLIENT_ID=replace_with_app_client_id
+FIREBASE_PROJECT_ID=replace_with_firebase_project_id
+# Only needed to create invitations. Paste the service-account JSON as one line.
+# Never commit a real value.
+FIREBASE_SERVICE_ACCOUNT_JSON=
 JWT_CLOCK_SKEW_SECONDS=30
 ```
 
-These values identify trusted authentication infrastructure; they are not user credentials or application secrets.
-
 The API verifies:
 
-- RS256 token signatures using the Cognito JSON Web Key Set
-- Trusted user-pool issuer
-- Access-token `token_use`
-- Application `client_id`
-- Required subject, issue-time and expiry claims
+- RS256 signatures using Google's published Firebase signing keys
+- Issuer `https://securetoken.google.com/<project-id>` and audience `<project-id>`
+- Required `sub`, `auth_time`, issue-time and expiry claims
 - Token expiration with controlled clock skew
 
-A verified Cognito `sub` is mapped to `users.auth_subject`. Active organisation memberships in PostgreSQL remain the authorization source for `student`, `tutor` and `admin` roles. Cognito token groups are not trusted as application roles.
+A verified Firebase `sub` is mapped to `users.auth_subject`. Active organisation memberships in PostgreSQL remain the authorization source for `student`, `tutor` and `admin` roles; nothing in the token is trusted as an application role.
 
 Request the authenticated SkillPulse identity:
 
 ```bash
-export COGNITO_ACCESS_TOKEN="replace_with_access_token"
+export FIREBASE_ID_TOKEN="replace_with_id_token"
 
 curl -fsS \
-  -H "Authorization: Bearer ${COGNITO_ACCESS_TOKEN}" \
+  -H "Authorization: Bearer ${FIREBASE_ID_TOKEN}" \
   http://127.0.0.1:8000/api/v1/auth/me
 ```
 

@@ -1,5 +1,7 @@
 # SkillPulse Runbook
 
+> **Retired (December 2026).** This runbook describes the old AWS environment, which is no longer running. The live demo now runs on Firebase Hosting, Render and Neon; see the [README](../README.md#current-deployment-free-hosting-no-payment-card). Kept as a record of how the AWS monitoring and recovery worked.
+
 What to do when a SkillPulse alarm emails you. Written for one person running
 the live demo; every command is run from your own computer with the AWS CLI
 (region `eu-west-2`). No SSH is needed: commands reach the server through
