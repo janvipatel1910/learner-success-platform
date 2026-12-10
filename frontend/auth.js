@@ -21,7 +21,7 @@
   const isLocal = ["localhost", "127.0.0.1"].includes(location.hostname);
   const apiBase = isLocal
     ? "http:" + "//localhost:8000/api/v1"
-    : "https://skillpulse-api.onrender.com/api/v1";
+    : "https://skillpulse-api-2u74.onrender.com/api/v1";
 
   const status = document.getElementById("login-status");
   const account = document.querySelector(".account-status");
