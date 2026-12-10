@@ -1,7 +1,8 @@
 "use strict";
 
 // Admin-only panel for inviting learners, tutors and admins.
-// The API creates the Cognito account, which emails a temporary password.
+// The API creates the Firebase account and returns a one-time set-up link,
+// which the admin sends to the person so they can choose a password.
 (() => {
   const headers = {
     "Content-Type": "application/json",
@@ -23,9 +24,10 @@
       element(
         "p",
         "",
-        "They will receive an email with a temporary password. " +
-          "Learners and tutors join the current course cohort, and " +
-          "everything becomes active the first time they sign in."
+        "You will get a one-time set-up link to send them (for example by " +
+          "email or WhatsApp). They open it to choose a password, then sign in. " +
+          "Learners and tutors join the current course cohort, and everything " +
+          "becomes active the first time they sign in."
       )
     );
 
@@ -57,7 +59,7 @@
       role.append(option);
     });
 
-    const submit = element("button", "", "Send invitation");
+    const submit = element("button", "", "Create invitation");
     submit.type = "submit";
 
     const result = element("p", "notice", "");
@@ -71,13 +73,51 @@
       field("Role", role),
       submit
     );
-    panel.append(form, result);
+    const linkBox = element("div", "invite-link");
+    linkBox.hidden = true;
+
+    panel.append(form, result, linkBox);
+
+    function showSetupLink(invited) {
+      const linkInput = document.createElement("input");
+      linkInput.type = "text";
+      linkInput.readOnly = true;
+      linkInput.value = invited.setup_link;
+      linkInput.setAttribute("aria-label", `Set-up link for ${invited.email}`);
+      linkInput.addEventListener("focus", () => linkInput.select());
+
+      const copy = element("button", "", "Copy link");
+      copy.type = "button";
+      copy.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(invited.setup_link);
+          copy.textContent = "Copied";
+        } catch {
+          linkInput.focus();
+          copy.textContent = "Press Cmd+C to copy";
+        }
+      });
+
+      linkBox.replaceChildren(
+        element(
+          "p",
+          "",
+          `Send this one-time link to ${invited.full_name} (${invited.email}). ` +
+            "It lets them choose a password, then they sign in on this site. " +
+            "Treat it like a password: only send it to them."
+        ),
+        linkInput,
+        copy
+      );
+      linkBox.hidden = false;
+    }
 
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       submit.disabled = true;
       result.hidden = false;
-      result.textContent = "Sending invitation…";
+      result.textContent = "Creating invitation…";
+      linkBox.hidden = true;
 
       try {
         const invited = await window.skillpulseAuth.request("/admin/invitations", {
@@ -91,12 +131,11 @@
             cohort_id: pilotContext.cohortId
           })
         });
-        result.textContent =
-          `Invitation sent to ${invited.email}. ` +
-          "Ask them to check their inbox (and spam folder).";
+        result.textContent = `Invitation created for ${invited.email}.`;
+        showSetupLink(invited);
         form.reset();
       } catch (error) {
-        result.textContent = `Could not send the invitation: ${error.message}`;
+        result.textContent = `Could not create the invitation: ${error.message}`;
       } finally {
         submit.disabled = false;
       }

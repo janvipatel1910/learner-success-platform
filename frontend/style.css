@@ -2650,3 +2650,47 @@ footer {
 .badge.status-changes { background: #fde3d6; color: #9a3412; }
 .badge.status-waiting { background: #fbefd5; color: #8a5a12; }
 #tutor-assignments label select { margin-left: 8px; }
+
+/* Firebase sign-in form on the login page */
+#login-page .login-form {
+  display: grid;
+  gap: 12px;
+  max-width: 360px;
+}
+#login-page .login-form label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+#login-page .login-form input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+}
+.link-button {
+  background: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: #12706a !important;
+  padding: 0 !important;
+  text-decoration: underline;
+  justify-self: start;
+  cursor: pointer;
+  font-weight: 500;
+}
+
+/* Admin invite: one-time set-up link */
+.invite-link {
+  margin-top: 12px;
+  display: grid;
+  gap: 8px;
+  max-width: 640px;
+}
+.invite-link input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 13px;
+}
+.invite-link button { justify-self: start; }
