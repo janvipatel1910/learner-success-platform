@@ -23,6 +23,20 @@
     ? "http:" + "//localhost:8000/api/v1"
     : "https://skillpulse-api-2u74.onrender.com/api/v1";
 
+  // The free API server sleeps after 15 minutes without visitors. Start waking
+  // it as soon as the page opens, so it is usually ready by the time someone
+  // has typed their password. The answer is not needed, only the wake-up.
+  const apiRoot = apiBase.replace(/\/api\/v1$/, "");
+  fetch(apiRoot + "/ready", { mode: "no-cors", cache: "no-store" }).catch(() => {});
+
+  // While the server (or the database behind it) is waking up, requests can
+  // fail with a network error or 502/503/504. Keep trying for this long.
+  const wakeUpWaitMs = 90000;
+  const wakeUpRetryMs = 3000;
+  const isWakingUp = (error) =>
+    error.status === undefined || [502, 503, 504].includes(error.status);
+  const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
   const status = document.getElementById("login-status");
   const account = document.querySelector(".account-status");
   const loginPage = document.getElementById("login-page");
@@ -185,7 +199,21 @@
   async function loadProfile() {
     status.textContent =
       "Signing you in… The server may take up to a minute to wake up.";
-    const user = await request("/auth/me");
+    const started = Date.now();
+    let user;
+    for (;;) {
+      try {
+        user = await request("/auth/me");
+        break;
+      } catch (error) {
+        const waited = Date.now() - started;
+        if (!currentUser || !isWakingUp(error) || waited >= wakeUpWaitMs) throw error;
+        status.textContent =
+          `Waking up the server… (${Math.round(waited / 1000)} seconds so far). ` +
+          "This only happens on the first visit after a quiet spell.";
+        await pause(wakeUpRetryMs);
+      }
+    }
     profileLoaded = true;
     setSignedInView(true);
     account.textContent = user.full_name;
