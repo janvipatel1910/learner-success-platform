@@ -7,6 +7,41 @@
     "X-Organization-ID": pilotContext.organizationId
   };
 
+  // "Spot who needs help": show only learners who chose Red or Yellow,
+  // Red first. Both buttons (sidebar and panel) switch the same filter.
+  let needsHelpOnly = false;
+  let lastRoster = null;
+  const helpButtons = [];
+
+  function helpButton() {
+    const button = element("button", "help-filter", "");
+    button.type = "button";
+    button.setAttribute("aria-controls", "tutor-understanding");
+    button.addEventListener("click", () => {
+      needsHelpOnly = !needsHelpOnly;
+      updateHelpButtons();
+      if (lastRoster) renderRoster(lastRoster.items, lastRoster.body);
+      const panel = document.getElementById("tutor-understanding");
+      if (panel) {
+        panel.scrollIntoView({ behavior: "smooth", block: "start" });
+        panel.setAttribute("tabindex", "-1");
+        panel.focus({ preventScroll: true });
+      }
+    });
+    helpButtons.push(button);
+    updateHelpButtons();
+    return button;
+  }
+
+  function updateHelpButtons() {
+    helpButtons.forEach((button) => {
+      button.textContent = needsHelpOnly
+        ? "Show all learners"
+        : "Show learners who need help";
+      button.setAttribute("aria-pressed", String(needsHelpOnly));
+    });
+  }
+
   function note(text) {
     const node = element("p", "notice", text);
     node.setAttribute("role", "status");
@@ -67,7 +102,8 @@
     if (sidebarNote) {
       sidebarNote.replaceChildren(
         element("strong", "", "Spot who needs help."),
-        element("p", "", "Then plan your next class.")
+        element("p", "", "Then plan your next class."),
+        helpButton()
       );
     }
   }
@@ -197,6 +233,55 @@
     });
   }
 
+  function renderRoster(items, body) {
+    body.replaceChildren();
+    if (!items.length) {
+      body.append(note("No understanding feedback has been recorded for this class yet."));
+      return;
+    }
+
+    const order = { red: 0, yellow: 1 };
+    const shown = needsHelpOnly
+      ? items
+        .filter((item) => item.rating === "red" || item.rating === "yellow")
+        .sort((a, b) => order[a.rating] - order[b.rating])
+      : items;
+
+    if (needsHelpOnly) {
+      body.append(note(shown.length
+        ? `Showing ${shown.length} of ${items.length} learners: those who chose Red (need help) or Yellow (some doubts). Red first.`
+        : "Nobody chose Red or Yellow for this class."));
+      if (!shown.length) return;
+    }
+
+    const table = document.createElement("table");
+    const head = document.createElement("thead");
+    const headerRow = document.createElement("tr");
+    ["Learner", "Understanding", "Comment"].forEach((label) => {
+      headerRow.append(element("th", "", label));
+    });
+    head.append(headerRow);
+
+    const rows = document.createElement("tbody");
+    shown.forEach((item) => {
+      const row = document.createElement("tr");
+      const rating = item.rating
+        ? item.rating[0].toUpperCase() + item.rating.slice(1)
+        : "No response yet";
+      row.append(
+        element("td", "", item.full_name),
+        element("td", item.rating || "", rating),
+        element("td", "", item.comment || "—")
+      );
+      rows.append(row);
+    });
+
+    table.append(head, rows);
+    const scroll = element("div", "table-scroll");
+    scroll.append(table);
+    body.append(scroll);
+  }
+
   async function loadRoster(session, body, metrics, followUp) {
     body.replaceChildren();
     body.append(note("Loading learner feedback…"));
@@ -221,38 +306,8 @@
       metrics.yellow.textContent = String(counts.yellow);
       metrics.red.textContent = String(counts.red);
 
-      body.replaceChildren();
-      if (!items.length) {
-        body.append(note("No understanding feedback has been recorded for this class yet."));
-        return;
-      }
-
-      const table = document.createElement("table");
-      const head = document.createElement("thead");
-      const headerRow = document.createElement("tr");
-      ["Learner", "Understanding", "Comment"].forEach((label) => {
-        headerRow.append(element("th", "", label));
-      });
-      head.append(headerRow);
-
-      const rows = document.createElement("tbody");
-      items.forEach((item) => {
-        const row = document.createElement("tr");
-        const rating = item.rating
-          ? item.rating[0].toUpperCase() + item.rating.slice(1)
-          : "No response yet";
-        row.append(
-          element("td", "", item.full_name),
-          element("td", item.rating || "", rating),
-          element("td", "", item.comment || "—")
-        );
-        rows.append(row);
-      });
-
-      table.append(head, rows);
-      const scroll = element("div", "table-scroll");
-      scroll.append(table);
-      body.append(scroll);
+      lastRoster = { items, body };
+      renderRoster(items, body);
     } catch (error) {
       body.replaceChildren(note(`Could not load understanding checks: ${error.message}`));
     }
@@ -302,7 +357,7 @@
     const select = document.createElement("select");
     selectLabel.append(select);
     const roster = element("div", "");
-    panel.append(selectLabel, roster);
+    panel.append(selectLabel, helpButton(), roster);
     dashboard.append(metricsGrid, followUp, panel);
 
     const header = document.querySelector(".workspace-header");
