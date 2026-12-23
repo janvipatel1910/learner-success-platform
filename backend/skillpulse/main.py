@@ -14,6 +14,7 @@ from skillpulse.api.routes.certificate_eligibility import (
 )
 from skillpulse.api.routes.certificate_issuance import router as certificate_issuance_router
 from skillpulse.api.routes.class_sessions import router as class_session_router
+from skillpulse.api.routes.cohort_insights import router as cohort_insights_router
 from skillpulse.api.routes.enrollments import router as enrollment_router
 from skillpulse.api.routes.final_project_reviews import router as final_project_review_router
 from skillpulse.api.routes.final_projects import router as final_project_router
@@ -80,6 +81,10 @@ def create_application(settings: Settings | None = None) -> FastAPI:
     )
     application.include_router(
         session_engagement_router,
+        prefix=application_settings.api_prefix,
+    )
+    application.include_router(
+        cohort_insights_router,
         prefix=application_settings.api_prefix,
     )
     application.include_router(
