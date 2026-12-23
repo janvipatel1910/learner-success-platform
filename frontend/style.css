@@ -2703,3 +2703,128 @@ footer {
   font-size: 13px;
 }
 .invite-link button { justify-self: start; }
+
+/* Cohort insights (tutor) */
+#tutor-insights {
+  margin-top: 24px;
+}
+
+#tutor-insights h3 {
+  margin: 24px 0 4px;
+  font-size: 16px;
+}
+
+#tutor-insights .insight-help {
+  margin: 0 0 12px;
+  color: var(--muted, #5b6b82);
+  font-size: 14px;
+}
+
+.insight-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 140px;
+}
+
+.insight-bar-track {
+  flex: 1;
+  height: 10px;
+  border-radius: 999px;
+  background: #e6ebf3;
+  overflow: hidden;
+}
+
+.insight-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: #2f9e6e;
+}
+
+.insight-bar-fill.mid {
+  background: #d9a521;
+}
+
+.insight-bar-fill.low {
+  background: #d1495b;
+}
+
+.insight-bar-label {
+  min-width: 40px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.insight-ratings {
+  white-space: nowrap;
+}
+
+.insight-chip {
+  display: inline-block;
+  min-width: 26px;
+  margin-right: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.insight-chip.green {
+  background: #dcf3e8;
+  color: #1d6b49;
+}
+
+.insight-chip.yellow {
+  background: #fff1cc;
+  color: #7a5a00;
+}
+
+.insight-chip.red {
+  background: #fde2e1;
+  color: #9b2c2c;
+}
+
+.insight-flag {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #fde2e1;
+  color: #9b2c2c;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.insight-muted {
+  color: var(--muted, #5b6b82);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.insight-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.insight-list li {
+  margin-bottom: 10px;
+  padding: 12px 14px;
+  border: 1px solid #e3e8f0;
+  border-radius: 10px;
+}
+
+.insight-list li p {
+  margin: 4px 0 0;
+  font-size: 14px;
+}
+
+.insight-topic {
+  color: var(--muted, #5b6b82);
+}
+
+.insight-method p {
+  font-size: 14px;
+}

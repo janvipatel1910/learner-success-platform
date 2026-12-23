@@ -243,6 +243,7 @@ flowchart TD
 | Learner, tutor and certificate web pages (HTML/JavaScript) | Implemented |
 | Certificate eligibility and issuance API | Implemented |
 | Free hosting on Firebase, Render and Neon | Live |
+| Tutor cohort insights: confidence vs quiz results, hidden strugglers, topics to re-teach | Implemented |
 | Firebase Authentication with invite-only set-up links | Implemented |
 | AWS deployment with Terraform (S3, CloudFront, EC2, Cognito) | Retired (Dec 2026) |
 | GitHub Actions continuous deployment to AWS through OIDC | Retired (Dec 2026) |
